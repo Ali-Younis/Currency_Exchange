@@ -5,6 +5,7 @@ import { CreateTransactionDto } from './create-transaction.dto';
 const basePayload = {
   type: 'BUY',
   customerName: 'Test Customer',
+  customerPhone: '+447911123456',
   currencyInId: '11111111-1111-4111-8111-111111111111',
   amountIn: '100',
   currencyOutId: '22222222-2222-4222-8222-222222222222',
