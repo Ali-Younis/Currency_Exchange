@@ -55,6 +55,7 @@ model User {
 
   transactions   Transaction[]
   openingBals    OpeningBalance[]
+  safeEntries    SafeEntry[]
   exchangeRates  ExchangeRate[]
   auditLogs      AuditLog[]
   uploadedDocs   CustomerDocument[]
@@ -121,6 +122,8 @@ model Currency {
   sortOrder   Int     @default(0)
 
   openingBals         OpeningBalance[]
+  safeBalance         SafeBalance?
+  safeEntries         SafeEntry[]
   exchangeRatesAsCcy  ExchangeRate[]   @relation("ExchangeRateCurrency")
   transactionsIn      Transaction[]    @relation("CurrencyIn")
   transactionsOut     Transaction[]    @relation("CurrencyOut")
@@ -215,6 +218,7 @@ model Transaction {
   @@index([tellerId])
   @@index([type])
   @@index([customerId])
+  safeEntries SafeEntry[]
   @@map("transactions")
 }
 
@@ -250,4 +254,47 @@ model AppSetting {
   updatedAt DateTime @updatedAt
 
   @@map("app_settings")
+}
+
+// ─────────────────────────────────────────────
+// THE SAFE (live cash position + ledger)
+// Fresh start: balances are entered manually, then every
+// BUY/SELL/CROSS transaction and manual correction appends
+// a SafeEntry. Commission is already deducted inside the
+// transaction amounts, so it is recorded on entries for
+// visibility only and never moves cash separately.
+// ─────────────────────────────────────────────
+
+model SafeBalance {
+  id         String   @id @default(uuid())
+  currency   Currency @relation(fields: [currencyId], references: [id])
+  currencyId String   @unique
+  amount     Decimal  @default(0) @db.Decimal(18, 2)
+  updatedAt  DateTime @updatedAt
+
+  @@map("safe_balances")
+}
+
+model SafeEntry {
+  id            String       @id @default(uuid())
+  currency      Currency     @relation(fields: [currencyId], references: [id])
+  currencyId    String
+  // BUY | SELL | CROSS | MANUAL | VOID
+  type          String       @db.VarChar(10)
+  delta         Decimal      @db.Decimal(18, 2)
+  balanceAfter  Decimal      @db.Decimal(18, 2)
+  commission    Decimal?     @db.Decimal(18, 2)
+  note          String?
+  receiptNumber String?
+  transaction   Transaction? @relation(fields: [transactionId], references: [id])
+  transactionId String?
+  user          User?        @relation(fields: [userId], references: [id])
+  userId        String?
+  sessionDate   DateTime?    @db.Date
+  createdAt     DateTime     @default(now())
+
+  @@index([currencyId, createdAt])
+  @@index([transactionId])
+  @@index([type, createdAt])
+  @@map("safe_entries")
 }

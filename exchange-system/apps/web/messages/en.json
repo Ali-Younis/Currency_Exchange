@@ -14,8 +14,7 @@
     "users": "Users",
     "currencies": "Currencies",
     "rates": "Exchange Rates",
-    "balances": "Initial Balances",
-    "currentBalances": "Current Balances",
+    "balances": "The Safe",
     "customers": "Customer Inventory",
     "logout": "Logout",
     "about": "About"
@@ -109,16 +108,24 @@
     "voidedTxns": "Voided Txns"
   },
   "balance": {
-    "title": "Initial Balances",
+    "title": "The Safe",
     "set": "Set Balance",
     "amount": "Amount",
-    "saved": "Balances saved",
+    "saved": "Safe saved",
     "current": "Current Balance",
     "openingBalance": "Opening",
     "todayBuys": "Today's Buys",
     "todaySells": "Today's Sells",
     "lastUpdated": "Last Updated",
-    "autoRefresh": "Auto-refreshes every 30 seconds"
+    "autoRefresh": "Auto-refreshes every 30 seconds",
+    "save": "Save Safe",
+    "freshStart": "Fresh start: enter the actual amounts in the safe and save. Transactions will update the safe from then on.",
+    "negativeWarning": "Negative — please check",
+    "notePlaceholder": "Note for this manual change (optional)",
+    "logTitle": "Safe Log",
+    "allCurrencies": "All currencies",
+    "allTypes": "All types",
+    "logEmpty": "No safe entries yet."
   },
   "settings": {
     "logo": "Company Logo",
