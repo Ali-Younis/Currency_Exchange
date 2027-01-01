@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useEffect, useState } from 'react';
 import {
   ClipboardList, ArrowDownCircle, ArrowUpCircle, ArrowLeftRight,
-  BookOpen, BarChart2, Settings, LogOut, Users, Coins, TrendingUp, Landmark, Activity, Info, IdCard,
+  BookOpen, BarChart2, Settings, LogOut, Users, Coins, TrendingUp, Vault, Activity, Info, IdCard,
 } from 'lucide-react';
 
 interface NavItem {
@@ -19,7 +19,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { key: 'balances', href: '/balances', icon: <Landmark size={18} />, adminOnly: true },
+  { key: 'balances', href: '/balances', icon: <Vault size={18} />, adminOnly: true },
   { key: 'dashboard', href: '/dashboard', icon: <ClipboardList size={18} />, permission: 'dashboard' },
   { key: 'buy',       href: '/buy',       icon: <ArrowDownCircle size={18} />, permission: 'buy' },
   { key: 'sell',      href: '/sell',      icon: <ArrowUpCircle size={18} />,   permission: 'sell' },
