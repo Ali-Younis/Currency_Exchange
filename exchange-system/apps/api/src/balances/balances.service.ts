@@ -59,7 +59,10 @@ export class BalancesService {
       userId,
       action: 'SET_SAFE_BALANCE',
       entity: 'SafeBalance',
-      payload: { entries: dto.entries, note: dto.note ?? null },
+      payload: {
+        entries: dto.entries.map((e) => ({ currencyId: e.currencyId, amount: e.amount })),
+        note: dto.note ?? null,
+      },
     });
     return { updated: result.length, safe: await this.getSafe() };
   }
