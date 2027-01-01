@@ -380,6 +380,7 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
   const currencyOutId = useWatch({ control, name: 'currencyOutId' });
   const amountIn = useWatch({ control, name: 'amountIn' });
   const rateApplied = useWatch({ control, name: 'rateApplied' });
+  const amountOutWatch = useWatch({ control, name: 'amountOut' });
 
   const { data: currencies } = useQuery<CurrencyDto[]>({
     queryKey: ['currencies'],
@@ -389,6 +390,12 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
   const { data: rates } = useQuery<RateRow[]>({
     queryKey: ['exchange-rates'],
     queryFn: () => api.get('/exchange-rates').then((r) => r.data),
+  });
+
+  const { data: safeData } = useQuery<{ rows: Array<{ currencyId: string; currencyCode: string; amount: string }> }>({
+    queryKey: ['safe'],
+    queryFn: () => api.get('/balances/safe').then((r) => r.data),
+    refetchInterval: 10_000,
   });
 
   const gbpCurrency = currencies?.find((c) => c.code === 'GBP') ?? null;
@@ -500,6 +507,44 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
     setValue('amountOut', amtOut.toFixed(2), { shouldValidate: false });
   }, [amountIn, rateApplied, currencyInId, currencyOutId, currencies, setValue, commType, commValue, commType2, commValue2, crossInfo]);
 
+  // ── Safe sufficiency: block when the outgoing leg exceeds The Safe ──
+  const safeRowOut = safeData?.rows.find((r) => r.currencyId === currencyOutId);
+  const availableOut = safeRowOut ? parseFloat(safeRowOut.amount) : null;
+  const requestedOut = parseFloat(amountOutWatch ?? '');
+  const insufficient =
+    availableOut !== null && !isNaN(requestedOut) && requestedOut > availableOut + 0.001;
+  const maxAmountIn = ((): number | null => {
+    if (!insufficient || availableOut === null || !currencies) return null;
+    const gbp = currencies.find((c) => c.code === 'GBP');
+    const rate = parseFloat(rateApplied ?? '');
+    if (!gbp || isNaN(rate) || rate <= 0) return null;
+    const avail = Math.max(availableOut, 0);
+    // Reverse a commission deduction: given net GBP, gross needed.
+    const grossFor = (net: number, cType: 'fixed' | 'pct', cVal: string) => {
+      const v = parseFloat(cVal) || 0;
+      if (v <= 0) return net;
+      return cType === 'fixed' ? net + v : net / (1 - v / 100);
+    };
+    let maxIn: number;
+    if (currencyOutId === gbp.id) {
+      // BUY: amountOut = amountIn/rate - comm  =>  amountIn = grossGbp * rate
+      maxIn = grossFor(avail, commType, commValue) * rate;
+    } else if (currencyInId === gbp.id) {
+      // SELL: amountOut = (amountIn - comm) * rate
+      maxIn = grossFor(avail / rate, commType, commValue);
+    } else {
+      // CROSS: reverse leg2 commission, then leg1, then bridge rate
+      const inBuy = parseFloat(crossInfo?.inBuyRate ?? '0');
+      const outSell = parseFloat(crossInfo?.outSellRate ?? '0');
+      if (inBuy <= 0 || outSell <= 0) return null;
+      const netGbp = grossFor(avail / outSell, commType2, commValue2);
+      maxIn = grossFor(netGbp, commType, commValue) * inBuy;
+    }
+    return Math.floor(maxIn * 100) / 100;
+  })();
+  const inCode = currencies?.find((c) => c.id === currencyInId)?.code ?? '';
+  const outCode = currencies?.find((c) => c.id === currencyOutId)?.code ?? '';
+
   const mutation = useMutation({
     mutationFn: (data: FormData) => {
       const comm = pendingCommRef.current;
@@ -587,6 +632,7 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
       setDocFile(null);
       // docUploadStatus intentionally NOT reset here — keep showing result
       qc.invalidateQueries({ queryKey: ['session-report'] });
+      qc.invalidateQueries({ queryKey: ['safe'] });
       qc.invalidateQueries({ queryKey: ['transactions'] });
       qc.invalidateQueries({ queryKey: ['eod-report'] });
     },
@@ -1030,6 +1076,32 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
           )}
         </div>
 
+        {insufficient && availableOut !== null && (
+          <div className="text-red-700 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-3 space-y-2">
+            <p>
+              <strong>Insufficient {outCode} in The Safe.</strong> Available:{' '}
+              <strong>{availableOut.toFixed(2)} {outCode}</strong> — this transaction needs{' '}
+              {requestedOut.toFixed(2)} {outCode} (short by {(requestedOut - availableOut).toFixed(2)} {outCode}).
+            </p>
+            {maxAmountIn !== null && maxAmountIn > 0 ? (
+              <p className="flex flex-wrap items-center gap-2">
+                <span>
+                  With the current balance you can exchange up to{' '}
+                  <strong>{maxAmountIn.toFixed(2)} {inCode}</strong>
+                  {' '}(customer receives {Math.max(availableOut, 0).toFixed(2)} {outCode}).
+                </span>
+                <button type="button"
+                  onClick={() => setValue('amountIn', maxAmountIn.toFixed(2), { shouldValidate: true })}
+                  className="px-3 py-1 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700">
+                  Use max {maxAmountIn.toFixed(2)} {inCode}
+                </button>
+              </p>
+            ) : (
+              <p>Top up The Safe with {outCode} first, or reduce the amount.</p>
+            )}
+          </div>
+        )}
+
         {mutation.isError && (
           <div className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">
             {(() => {
@@ -1042,7 +1114,7 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
 
         <button
           type="submit"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || insufficient}
           className={`w-full font-semibold py-3 rounded-lg text-white transition-colors disabled:opacity-60 ${
             type === 'BUY'
               ? 'bg-green-600 hover:bg-green-700'

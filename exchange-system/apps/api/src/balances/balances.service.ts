@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -44,6 +44,9 @@ export class BalancesService {
           const current = await tx.safeBalance.findUnique({ where: { currencyId: e.currencyId } });
           const before = new Prisma.Decimal(current?.amount?.toString() ?? '0');
           const target = new Prisma.Decimal(e.amount);
+          if (target.lt(0)) {
+            throw new BadRequestException('Safe amounts cannot be negative.');
+          }
           movements.push({ currencyId: e.currencyId, delta: target.minus(before) });
         }
         return applySafeMovements(tx, movements, {

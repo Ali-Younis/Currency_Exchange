@@ -78,3 +78,20 @@ export function transactionMovements(dto: {
     },
   ];
 }
+
+/**
+ * Check the safe can cover the outgoing leg. Returns null when it can,
+ * otherwise the shortfall details. Same-currency in/out nets off.
+ * Must run inside the same serializable transaction as the movements.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function checkSafeCoversOut(tx: any, dto: {
+  currencyInId: string; amountIn: string; currencyOutId: string; amountOut: string;
+}): Promise<{ available: Decimal; requested: Decimal; shortfall: Decimal } | null> {
+  const current = await tx.safeBalance.findUnique({ where: { currencyId: dto.currencyOutId } });
+  let available = new Decimal(current?.amount?.toString() ?? '0');
+  if (dto.currencyInId === dto.currencyOutId) available = available.plus(new Decimal(dto.amountIn));
+  const requested = new Decimal(dto.amountOut);
+  if (requested.lte(available)) return null;
+  return { available, requested, shortfall: requested.minus(available) };
+}
