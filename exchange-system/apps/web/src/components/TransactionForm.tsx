@@ -505,6 +505,9 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
       return api
         .post<TransactionDto>('/transactions', {
           ...data,
+          // Optional field: omit it entirely when left blank instead of
+          // sending an empty string, which the API would reject.
+          customerEmail: data.customerEmail?.trim() || undefined,
           type,
           sessionDate: today,
           ...(comm?.deducted1Gbp != null && comm.deducted1Gbp > 0 && { commission1: comm.deducted1Gbp.toFixed(2) }),
