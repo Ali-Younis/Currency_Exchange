@@ -19,6 +19,7 @@ jobs:
   build-push:
     name: Build & Push
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     # These permissions let GITHUB_TOKEN push to ghcr.io
     permissions:
@@ -28,23 +29,22 @@ jobs:
     steps:
       # ── 1. Checkout source ─────────────────────────────────────────────────
       - name: Checkout
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v5
 
       # ── 2. Lowercase owner (Docker registry names must be lowercase) ───────
       - name: Compute lowercase owner
         id: owner
         run: echo "name=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
-      # ── 3. Multi-platform support (amd64 + arm64) ──────────────────────────
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3.6.0
-
+      # amd64 only: the server is amd64, and arm64-under-QEMU emulation
+      # made npm install hang for 2h+ (2027-01-01). Re-add arm64 via
+      # native arm runners if ever needed, not emulation.
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3.10.0
+        uses: docker/setup-buildx-action@v3
 
       # ── 3. Authenticate to GHCR ────────────────────────────────────────────
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3.4.0
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -74,11 +74,11 @@ jobs:
 
       # ── 5. Build & push — NestJS API ──────────────────────────────────────
       - name: Build & push API image
-        uses: docker/build-push-action@v6.16.0
+        uses: docker/build-push-action@v6
         with:
           context: ./exchange-system
           file: ./exchange-system/apps/api/Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.tags.outputs.api_tags }}
           cache-from: type=gha
@@ -90,11 +90,11 @@ jobs:
 
       # ── 6. Build & push — Next.js Web ─────────────────────────────────────
       - name: Build & push Web image
-        uses: docker/build-push-action@v6.16.0
+        uses: docker/build-push-action@v6
         with:
           context: ./exchange-system
           file: ./exchange-system/apps/web/Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.tags.outputs.web_tags }}
           cache-from: type=gha
