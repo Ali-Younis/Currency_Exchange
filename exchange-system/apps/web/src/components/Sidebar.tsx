@@ -19,6 +19,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
+  { key: 'balances', href: '/balances', icon: <Landmark size={18} />, adminOnly: true },
   { key: 'dashboard', href: '/dashboard', icon: <ClipboardList size={18} />, permission: 'dashboard' },
   { key: 'buy',       href: '/buy',       icon: <ArrowDownCircle size={18} />, permission: 'buy' },
   { key: 'sell',      href: '/sell',      icon: <ArrowUpCircle size={18} />,   permission: 'sell' },
@@ -26,8 +27,6 @@ const navItems: NavItem[] = [
   { key: 'ledger',    href: '/ledger',    icon: <BookOpen size={18} />,        permission: 'ledger' },
   { key: 'reports',   href: '/reports',   icon: <BarChart2 size={18} />,       permission: 'reports' },
   { key: 'customers', href: '/customers', icon: <IdCard size={18} />,          permission: 'customers' },
-  { key: 'balances',       href: '/balances',        icon: <Landmark size={18} />,  adminOnly: true },
-  { key: 'currentBalances', href: '/current-balances', icon: <Activity size={18} />, adminOnly: true },
   { key: 'rates',      href: '/rates',      icon: <TrendingUp size={18} />, adminOnly: true },
   { key: 'currencies', href: '/currencies', icon: <Coins size={18} />,     adminOnly: true },
   { key: 'users',      href: '/users',      icon: <Users size={18} />,     adminOnly: true },

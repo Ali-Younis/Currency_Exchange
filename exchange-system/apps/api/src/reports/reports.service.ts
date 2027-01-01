@@ -21,11 +21,17 @@ export class ReportsService {
 
     const rows = await Promise.all(
       currencies.map(async (currency) => {
-        // Opening balance for this date (carry-forward: use the latest set on or before this date)
-        const openingBal = await this.prisma.openingBalance.findFirst({
-          where: { currencyId: currency.id, sessionDate: { lte: date } },
-          orderBy: { sessionDate: 'desc' },
-        });
+        // The Safe: closing = balance after the last safe entry on/before
+        // this date (live safe amount for today onwards).
+        const dayEnd = new Date(date);
+        dayEnd.setDate(dayEnd.getDate() + 1);
+        const [lastEntry, safeBal] = await Promise.all([
+          this.prisma.safeEntry.findFirst({
+            where: { currencyId: currency.id, createdAt: { lt: dayEnd } },
+            orderBy: { createdAt: 'desc' },
+          }),
+          this.prisma.safeBalance.findUnique({ where: { currencyId: currency.id } }),
+        ]);
 
         // Sum of all transactions where this currency came IN (agency receives it)
         const buysIn = await this.prisma.transaction.aggregate({
@@ -47,10 +53,13 @@ export class ReportsService {
           _sum: { amountOut: true },
         });
 
-        const opening = new Prisma.Decimal(openingBal?.amount ?? 0);
         const totalBuys = new Prisma.Decimal(buysIn._sum.amountIn ?? 0);
         const totalSells = new Prisma.Decimal(sellsOut._sum.amountOut ?? 0);
-        const closing = opening.plus(totalBuys).minus(totalSells);
+        const isTodayOrLater = dayEnd.getTime() > Date.now();
+        const closing = new Prisma.Decimal(
+          (isTodayOrLater ? safeBal?.amount : lastEntry?.balanceAfter)?.toString() ?? '0',
+        );
+        const opening = closing.minus(totalBuys).plus(totalSells);
 
         return {
           currencyId: currency.id,

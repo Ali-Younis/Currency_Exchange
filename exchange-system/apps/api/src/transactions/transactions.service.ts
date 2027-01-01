@@ -9,6 +9,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { VoidTransactionDto } from './dto/void-transaction.dto';
 import { Prisma } from '@prisma/client';
+import { applySafeMovements, transactionMovements } from '../balances/safe-ledger';
 
 async function generateReceiptNumber(
   tx: { transaction: { count: (args: { where: object }) => Promise<number> } },
@@ -51,35 +52,6 @@ export class TransactionsService {
     }
 
     const sessionDateObj = new Date(dto.sessionDate);
-
-    // ── Pre-flight balance check (outside transaction so errors propagate as 400) ──
-    {
-      // Carry-forward: get the latest opening balance on or before the session date
-      const openingBalance = await this.prisma.openingBalance.findFirst({
-        where: { currencyId: dto.currencyOutId, sessionDate: { lte: sessionDateObj } },
-        orderBy: { sessionDate: 'desc' },
-      });
-      const [inflowAgg, outflowAgg, currencyOut] = await Promise.all([
-        this.prisma.transaction.aggregate({
-          where: { currencyInId: dto.currencyOutId, isVoided: false, sessionDate: sessionDateObj },
-          _sum: { amountIn: true },
-        }),
-        this.prisma.transaction.aggregate({
-          where: { currencyOutId: dto.currencyOutId, isVoided: false, sessionDate: sessionDateObj },
-          _sum: { amountOut: true },
-        }),
-        this.prisma.currency.findUnique({ where: { id: dto.currencyOutId } }),
-      ]);
-      const opening = new Prisma.Decimal(openingBalance?.amount?.toString() ?? '0');
-      const inflows = new Prisma.Decimal(inflowAgg._sum.amountIn?.toString() ?? '0');
-      const outflows = new Prisma.Decimal(outflowAgg._sum.amountOut?.toString() ?? '0');
-      const available = opening.plus(inflows).minus(outflows);
-      if (available.lt(new Prisma.Decimal(dto.amountOut))) {
-        throw new BadRequestException(
-          `Insufficient ${currencyOut?.code ?? 'currency'} balance: available ${available.toFixed(2)}, required ${dto.amountOut}`,
-        );
-      }
-    }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let createdTx: any = null;
@@ -165,7 +137,7 @@ export class TransactionsService {
           valueInGbpForAudit = valueInGbp;
 
           // ── Create transaction ────────────────────────────────────────────────
-          return tx.transaction.create({
+          const created = await tx.transaction.create({
             data: {
               receiptNumber: await generateReceiptNumber(tx, dto.type, dto.sessionDate),
               type: dto.type,
@@ -193,6 +165,18 @@ export class TransactionsService {
               teller: { select: { id: true, fullName: true, receiptAlias: true, username: true } },
             },
           });
+
+          // ── The Safe: one ledger entry per currency movement ───────────────
+          // Commission is already deducted inside amountIn/amountOut.
+          await applySafeMovements(tx, transactionMovements(dto), {
+            type: dto.type,
+            userId: tellerId,
+            receiptNumber: created.receiptNumber,
+            transactionId: created.id,
+            sessionDate: sessionDateObj,
+          });
+
+          return created;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
@@ -309,10 +293,37 @@ export class TransactionsService {
     if (tx.isVoided) throw new ForbiddenException('Transaction is already voided');
     if (userRole !== 'ADMIN') throw new ForbiddenException('Only admins can void transactions');
 
-    const updated = await this.prisma.transaction.update({
-      where: { id },
-      data: { isVoided: true, voidedAt: new Date(), voidedReason: dto.reason },
-    });
+    const updated = await this.prisma.$transaction(
+      async (tx) => {
+        const voided = await tx.transaction.update({
+          where: { id },
+          data: { isVoided: true, voidedAt: new Date(), voidedReason: dto.reason },
+        });
+        // Reverse this transaction's safe movements (none for pre-Safe rows)
+        const original = await tx.safeEntry.findMany({
+          where: { transactionId: id, type: { in: ['BUY', 'SELL', 'CROSS'] } },
+          orderBy: { createdAt: 'asc' },
+        });
+        await applySafeMovements(
+          tx,
+          original.map((e) => ({
+            currencyId: e.currencyId,
+            delta: new Prisma.Decimal(e.delta.toString()).negated(),
+            commission: e.commission,
+          })),
+          {
+            type: 'VOID',
+            userId,
+            note: dto.reason,
+            receiptNumber: voided.receiptNumber,
+            transactionId: id,
+            sessionDate: voided.sessionDate,
+          },
+        );
+        return voided;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     await this.audit.log({
       userId,
