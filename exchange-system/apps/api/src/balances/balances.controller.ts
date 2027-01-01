@@ -30,12 +30,14 @@ export class BalancesController {
   getSafeLog(
     @Query('currencyId') currencyId?: string,
     @Query('type') type?: string,
-    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
     return this.svc.getSafeLog({
       currencyId,
       type,
-      limit: limit ? parseInt(limit, 10) : undefined,
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
     });
   }
 

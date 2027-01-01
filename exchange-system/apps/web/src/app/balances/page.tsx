@@ -52,6 +52,8 @@ export default function SafePage() {
   const [saved, setSaved] = useState(false);
   const [filterCurrency, setFilterCurrency] = useState('');
   const [filterType, setFilterType] = useState('');
+  const [logPage, setLogPage] = useState(1);
+  const [logPageSize, setLogPageSize] = useState(15);
 
   const { data: safe } = useQuery<{ initialized: boolean; rows: SafeRow[] }>({
     queryKey: ['safe'],
@@ -59,18 +61,22 @@ export default function SafePage() {
     refetchInterval: 10_000,
   });
 
-  const { data: log } = useQuery<SafeLogEntry[]>({
-    queryKey: ['safe-log', filterCurrency, filterType],
+  const { data: logData } = useQuery<{ entries: SafeLogEntry[]; total: number; totalPages: number }>({
+    queryKey: ['safe-log', filterCurrency, filterType, logPage, logPageSize],
     queryFn: () =>
       api
         .get('/balances/safe/log', {
           params: {
             ...(filterCurrency ? { currencyId: filterCurrency } : {}),
             ...(filterType ? { type: filterType } : {}),
+            page: logPage,
+            pageSize: logPageSize,
           },
         })
         .then((r) => r.data),
   });
+  const log = logData?.entries ?? [];
+  const totalPages = logData?.totalPages ?? 1;
 
   const mutation = useMutation({
     mutationFn: (entries: Array<{ currencyId: string; amount: string }>) =>
@@ -104,9 +110,19 @@ export default function SafePage() {
     XLSX.writeFile(wb, `the-safe-${new Date().toISOString().split('T')[0]}.xlsx`);
   }
 
-  function handleExportLog() {
+  async function handleExportLog() {
+    const all = await api
+      .get('/balances/safe/log', {
+        params: {
+          ...(filterCurrency ? { currencyId: filterCurrency } : {}),
+          ...(filterType ? { type: filterType } : {}),
+          page: 1,
+          pageSize: 1000,
+        },
+      })
+      .then((r) => r.data.entries as SafeLogEntry[]);
     const ws = XLSX.utils.json_to_sheet(
-      (log ?? []).map((e) => ({
+      all.map((e) => ({
         Date: new Date(e.createdAt).toLocaleString(),
         Type: e.type,
         Currency: e.currencyCode,
@@ -140,13 +156,13 @@ export default function SafePage() {
 
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
         {/* Currencies listed vertically, one per row */}
-        <div className="flex flex-col divide-y divide-gray-100 mb-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 mb-6">
           {rows.map((r) => {
             const value = amounts[r.currencyId] ?? r.amount;
             const negative = parseFloat(value) < 0;
             return (
-              <div key={r.currencyId} className="flex items-center gap-3 py-2.5">
-                <div className="w-56 text-sm text-gray-700">
+              <div key={r.currencyId} className="flex items-center gap-3 py-2.5 border-b border-gray-100">
+                <div className="w-52 shrink-0 text-sm text-gray-700">
                   <CurrencyLabel code={r.currencyCode} nameEn={r.currencyNameEn} countryCode={r.countryCode} />
                 </div>
                 <input
@@ -202,7 +218,7 @@ export default function SafePage() {
           <div className="flex items-center gap-2">
             <select
               value={filterCurrency}
-              onChange={(e) => setFilterCurrency(e.target.value)}
+              onChange={(e) => { setFilterCurrency(e.target.value); setLogPage(1); }}
               className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm"
             >
               <option value="">{t('allCurrencies')}</option>
@@ -212,7 +228,7 @@ export default function SafePage() {
             </select>
             <select
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
+              onChange={(e) => { setFilterType(e.target.value); setLogPage(1); }}
               className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm"
             >
               <option value="">{t('allTypes')}</option>
@@ -271,6 +287,38 @@ export default function SafePage() {
           </div>
         ) : (
           <p className="text-sm text-gray-400 text-center py-8">{t('logEmpty')}</p>
+        )}
+        {logData && logData.total > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-t border-gray-100 text-sm text-gray-600">
+            <span>
+              {(logPage - 1) * logPageSize + 1}–{Math.min(logPage * logPageSize, logData.total)} / {logData.total}
+            </span>
+            <div className="flex items-center gap-1">
+              <button disabled={logPage <= 1} onClick={() => setLogPage(logPage - 1)}
+                className="px-2.5 py-1 rounded-lg border border-gray-300 disabled:opacity-40 hover:bg-gray-50">‹</button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((n) => n === 1 || n === totalPages || Math.abs(n - logPage) <= 2)
+                .reduce<Array<number | '…'>>
+                  ((acc, n, i, arr) => (i > 0 && n - (arr[i - 1] as number) > 1 ? [...acc, '…', n] : [...acc, n]), [])
+                .map((n, i) =>
+                  n === '…' ? (
+                    <span key={`gap-${i}`} className="px-1 text-gray-400">…</span>
+                  ) : (
+                    <button key={n} onClick={() => setLogPage(n)}
+                      className={`px-2.5 py-1 rounded-lg border ${n === logPage ? 'bg-[#0a146e] text-white border-[#0a146e] font-semibold' : 'border-gray-300 hover:bg-gray-50'}`}>
+                      {n}
+                    </button>
+                  ),
+                )}
+              <button disabled={logPage >= totalPages} onClick={() => setLogPage(logPage + 1)}
+                className="px-2.5 py-1 rounded-lg border border-gray-300 disabled:opacity-40 hover:bg-gray-50">›</button>
+            </div>
+            <select value={logPageSize}
+              onChange={(e) => { setLogPageSize(Number(e.target.value)); setLogPage(1); }}
+              className="border border-gray-300 rounded-lg px-2 py-1 text-sm">
+              {[10, 15, 25, 50].map((n) => <option key={n} value={n}>{n} / page</option>)}
+            </select>
+          </div>
         )}
       </div>
     </AppShell>

@@ -67,20 +67,25 @@ export class BalancesService {
     return { updated: result.length, safe: await this.getSafe() };
   }
 
-  async getSafeLog(params: { currencyId?: string; type?: string; limit?: number }) {
+  async getSafeLog(params: { currencyId?: string; type?: string; page?: number; pageSize?: number }) {
+    const page = Math.max(params.page ?? 1, 1);
+    const pageSize = Math.min(Math.max(params.pageSize ?? 15, 1), 1000);
+    const where = {
+      ...(params.currencyId ? { currencyId: params.currencyId } : {}),
+      ...(params.type ? { type: params.type } : {}),
+    };
+    const total = await this.prisma.safeEntry.count({ where });
     const entries = await this.prisma.safeEntry.findMany({
-      where: {
-        ...(params.currencyId ? { currencyId: params.currencyId } : {}),
-        ...(params.type ? { type: params.type } : {}),
-      },
+      where,
       include: {
         currency: { select: { code: true } },
         user: { select: { username: true, fullName: true } },
       },
       orderBy: { createdAt: 'desc' },
-      take: Math.min(params.limit ?? 200, 1000),
+      skip: (page - 1) * pageSize,
+      take: pageSize,
     });
-    return entries.map((e) => ({
+    return { total, page, pageSize, totalPages: Math.max(Math.ceil(total / pageSize), 1), entries: entries.map((e) => ({
       id: e.id,
       createdAt: e.createdAt,
       type: e.type,
@@ -94,7 +99,7 @@ export class BalancesService {
       transactionId: e.transactionId,
       sessionDate: e.sessionDate,
       user: e.user,
-    }));
+    })) };
   }
 
   // ── Compatibility (dashboard / reports) ───────────────────
