@@ -1,6 +1,7 @@
 import {
   IsIn, IsUUID, IsDateString, IsNumberString, IsNotEmpty, IsOptional, IsString, MaxLength, IsEmail,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { IsValidPhone } from '../../common/validators/phone.validator';
 import { TransactionType } from '@exchange/shared';
 
@@ -13,6 +14,11 @@ export class CreateTransactionDto {
   @MaxLength(200)
   customerName!: string;
 
+  // Optional: treat a blank/whitespace value (as sent by the web form when
+  // the field is left empty) as omitted, so @IsEmail does not reject it.
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
   @IsOptional()
   @IsEmail()
   @MaxLength(255)
