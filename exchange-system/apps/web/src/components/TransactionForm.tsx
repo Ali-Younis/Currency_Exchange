@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/PageHeader';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { FlagIcon } from '@/components/CurrencyLabel';
 import { useForm, useWatch } from 'react-hook-form';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
@@ -762,7 +763,7 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
             {type === 'SELL' ? (
               /* SELL: currencyIn is always GBP — locked display */
               <div className="w-full border border-gray-200 bg-gray-50 rounded-lg px-4 py-2.5 text-sm text-gray-600 flex items-center gap-2">
-                <span>🇬🇧</span>
+                <FlagIcon countryCode="GB" />
                 <span className="font-medium">GBP</span>
                 <span className="text-gray-400">— British Pound</span>
                 <span className="ms-auto text-xs bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded font-medium">fixed</span>
@@ -804,7 +805,7 @@ function TransactionForm({ type }: { type: 'BUY' | 'SELL' | 'CROSS' }) {
             {type === 'BUY' ? (
               /* BUY: currencyOut is always GBP — locked display */
               <div className="w-full border border-gray-200 bg-gray-50 rounded-lg px-4 py-2.5 text-sm text-gray-600 flex items-center gap-2">
-                <span>🇬🇧</span>
+                <FlagIcon countryCode="GB" />
                 <span className="font-medium">GBP</span>
                 <span className="text-gray-400">— British Pound</span>
                 <span className="ms-auto text-xs bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded font-medium">fixed</span>

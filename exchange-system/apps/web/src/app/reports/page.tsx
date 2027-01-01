@@ -56,7 +56,7 @@ const thirtyDaysAgo = () => {
   return d.toISOString().split('T')[0];
 };
 
-import { countryFlag } from '@/components/CurrencyLabel';
+import { FlagIcon } from '@/components/CurrencyLabel';
 
 type Tab = 'session' | 'volume' | 'customers' | 'rates' | 'audit';
 
@@ -213,7 +213,7 @@ function SessionTab() {
                 {report?.rows.map((row) => (
                   <tr key={row.currencyId} className="border-t border-gray-100 hover:bg-gray-50">
                     <td className="px-5 py-3">
-                      <span className="text-xl me-2">{countryFlag(row.countryCode)}</span>
+                      <span className="me-2 inline-flex align-middle"><FlagIcon countryCode={row.countryCode} size="lg" /></span>
                       <span className="font-bold text-gray-900">{row.currencyCode}</span>
                       <span className="text-gray-400 text-xs ms-2">({row.currencyNameEn})</span>
                     </td>

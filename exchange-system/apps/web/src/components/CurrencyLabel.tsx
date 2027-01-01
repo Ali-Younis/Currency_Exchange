@@ -1,23 +1,45 @@
+'use client';
+
 /**
  * CurrencyLabel — single source of truth for how a currency is displayed
- * across all pages (Currencies, Exchange Rates, Opening Balances, etc.).
+ * across all pages (The Safe, Dashboard, Reports, Exchange Rates, etc.).
  *
- * Format:  🇬🇧  GBP  (British Pound)
+ * Format:  [flag]  GBP  (British Pound)
+ *
+ * Flags are local SVG images (public/flags/<country>.svg), NOT emoji:
+ * Windows does not render flag emoji and shows the country letters
+ * instead (e.g. "GB"), which is what this replaces.
  */
 
-/** Convert a 2-letter ISO 3166-1 alpha-2 country code to a flag emoji. */
-export function countryFlag(code: string | null | undefined): string {
-  if (!code || code.length !== 2) return '';
-  return [...code.toUpperCase()]
-    .map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65))
-    .join('');
+import { useState } from 'react';
+
+export function FlagIcon({
+  countryCode,
+  size = 'md',
+}: {
+  countryCode?: string | null;
+  size?: 'sm' | 'md' | 'lg';
+}) {
+  const [failed, setFailed] = useState(false);
+  if (!countryCode || countryCode.length !== 2 || failed) return null;
+  const cls =
+    size === 'lg' ? 'h-6 w-9' : size === 'sm' ? 'h-3.5 w-5' : 'h-[18px] w-7';
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`/flags/${countryCode.toLowerCase()}.svg`}
+      alt=""
+      aria-hidden="true"
+      onError={() => setFailed(true)}
+      className={`${cls} inline-block shrink-0 rounded-[2px] border border-gray-200 object-cover`}
+    />
+  );
 }
 
 interface CurrencyLabelProps {
   code: string;
   nameEn: string;
   countryCode?: string | null;
-  /** Controls flag emoji size. Defaults to 'md' (text-lg). Use 'lg' for standalone cells. */
   flagSize?: 'sm' | 'md' | 'lg';
 }
 
@@ -27,13 +49,9 @@ export function CurrencyLabel({
   countryCode,
   flagSize = 'md',
 }: CurrencyLabelProps) {
-  const flag = countryFlag(countryCode);
-  const flagClass =
-    flagSize === 'lg' ? 'text-2xl' : flagSize === 'sm' ? 'text-base' : 'text-lg';
-
   return (
     <span className="inline-flex items-center gap-1.5">
-      {flag && <span className={flagClass}>{flag}</span>}
+      <FlagIcon countryCode={countryCode} size={flagSize} />
       <span className="font-bold">{code}</span>
       <span className="text-gray-500 text-xs">({nameEn})</span>
     </span>
