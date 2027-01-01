@@ -9,7 +9,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { VoidTransactionDto } from './dto/void-transaction.dto';
 import { Prisma } from '@prisma/client';
-import { applySafeMovements, transactionMovements } from '../balances/safe-ledger';
+import { applySafeMovements, transactionMovements, checkSafeCoversOut } from '../balances/safe-ledger';
 
 async function generateReceiptNumber(
   tx: { transaction: { count: (args: { where: object }) => Promise<number> } },
@@ -135,6 +135,21 @@ export class TransactionsService {
           }
 
           valueInGbpForAudit = valueInGbp;
+
+          // ── The Safe must cover the outgoing leg (no negative safe) ──
+          const shortfall = await checkSafeCoversOut(tx, dto);
+          if (shortfall) {
+            const outCurrency = await tx.currency.findUnique({ where: { id: dto.currencyOutId } });
+            const code = outCurrency?.code ?? '';
+            throw new BadRequestException({
+              code: 'INSUFFICIENT_SAFE_BALANCE',
+              currencyCode: code,
+              available: shortfall.available.toFixed(2),
+              requested: shortfall.requested.toFixed(2),
+              shortfall: shortfall.shortfall.toFixed(2),
+              message: `Insufficient ${code} in The Safe: available ${shortfall.available.toFixed(2)} ${code}, this transaction needs ${shortfall.requested.toFixed(2)} ${code} (short by ${shortfall.shortfall.toFixed(2)} ${code}). Reduce the amount or top up The Safe.`,
+            });
+          }
 
           // ── Create transaction ────────────────────────────────────────────────
           const created = await tx.transaction.create({

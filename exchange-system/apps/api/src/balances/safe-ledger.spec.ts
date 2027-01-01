@@ -81,3 +81,28 @@ describe('The Safe ledger', () => {
     expect(tx.balances.get('EUR')).toBe('-15');
   });
 });
+
+describe('checkSafeCoversOut', () => {
+  const { checkSafeCoversOut } = require('./safe-ledger');
+  const txWith = (amount: string | null) => ({
+    safeBalance: { findUnique: async () => (amount === null ? null : { amount }) },
+  });
+  it('allows when balance covers the out leg', async () => {
+    await expect(checkSafeCoversOut(txWith('1000'), {
+      currencyInId: 'gbp', amountIn: '500', currencyOutId: 'eur', amountOut: '580',
+    })).resolves.toBeNull();
+  });
+  it('reports shortfall when it does not', async () => {
+    const r = await checkSafeCoversOut(txWith('100'), {
+      currencyInId: 'gbp', amountIn: '500', currencyOutId: 'eur', amountOut: '580',
+    });
+    expect(r.available.toString()).toBe('100');
+    expect(r.shortfall.toString()).toBe('480');
+  });
+  it('treats a missing safe row as zero', async () => {
+    const r = await checkSafeCoversOut(txWith(null), {
+      currencyInId: 'gbp', amountIn: '10', currencyOutId: 'kwd', amountOut: '3',
+    });
+    expect(r.available.toString()).toBe('0');
+  });
+});
