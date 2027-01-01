@@ -97,25 +97,50 @@ export class CustomersService {
   /**
    * List all customers with transaction count, ordered by most transactions.
    */
-  async findAll(limit = 200) {
-    const customers = await this.prisma.customer.findMany({
-      include: {
-        _count: { select: { transactions: { where: { isVoided: false } } } },
-        documents: { select: { id: true } },
-      },
-      orderBy: { createdAt: 'asc' },
-      take: limit,
-    });
-
-    return customers.map((c) => ({
-      id: c.id,
-      phone: c.phone,
-      name: c.name,
-      email: c.email,
-      totalTransactions: c._count.transactions,
-      totalDocuments: c.documents.length,
-      createdAt: c.createdAt,
-    }));
+  async findAll(params: { search?: string; page?: number; pageSize?: number } = {}) {
+    const page = Math.max(params.page ?? 1, 1);
+    const pageSize = Math.min(Math.max(params.pageSize ?? 15, 1), 1000);
+    const q = params.search?.trim();
+    const where = q
+      ? {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' as const } },
+            { phone: { contains: q } },
+            { email: { contains: q, mode: 'insensitive' as const } },
+          ],
+        }
+      : {};
+    const [total, customers, allCount, txCount, docCount] = await Promise.all([
+      this.prisma.customer.count({ where }),
+      this.prisma.customer.findMany({
+        where,
+        include: {
+          _count: { select: { transactions: { where: { isVoided: false } } } },
+          documents: { select: { id: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.customer.count(),
+      this.prisma.transaction.count({ where: { isVoided: false } }),
+      this.prisma.customerDocument.count(),
+    ]);
+    return {
+      total,
+      page,
+      pageSize,
+      stats: { totalCustomers: allCount, totalTransactions: txCount, totalDocuments: docCount },
+      customers: customers.map((c) => ({
+        id: c.id,
+        phone: c.phone,
+        name: c.name,
+        email: c.email,
+        totalTransactions: c._count.transactions,
+        totalDocuments: c.documents.length,
+        createdAt: c.createdAt,
+      })),
+    };
   }
 
   /**

@@ -1,5 +1,6 @@
 'use client';
 
+import { Pagination } from '@/components/Pagination';
 import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
@@ -481,6 +482,8 @@ function CustomersTab() {
 
 function RatesTab() {
   const t = useTranslations('report');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [currencyId, setCurrencyId] = useState('');
   const [startDate, setStartDate] = useState(thirtyDaysAgo());
   const [endDate, setEndDate] = useState(today());
@@ -504,7 +507,7 @@ function RatesTab() {
       <div className="flex flex-wrap items-center gap-3 mb-5">
         <select
           value={currencyId}
-          onChange={(e) => setCurrencyId(e.target.value)}
+          onChange={(e) => { setCurrencyId(e.target.value); setPage(1); }}
           className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0a146e]"
         >
           <option value="">Select Currency</option>
@@ -599,7 +602,7 @@ function RatesTab() {
                 </tr>
               </thead>
               <tbody>
-                {data?.history.map((row) => (
+                {[...(data?.history ?? [])].reverse().slice((page - 1) * pageSize, page * pageSize).map((row) => (
                   <tr key={row.id} className="border-t border-gray-100 hover:bg-gray-50">
                     <td className="px-5 py-3 text-gray-600">
                       {new Date(row.effectiveDate).toLocaleString()}
@@ -619,6 +622,8 @@ function RatesTab() {
                 )}
               </tbody>
             </table>
+            <Pagination page={page} pageSize={pageSize} total={data?.history.length ?? 0}
+              onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} />
           </div>
         </>
       )}
@@ -634,13 +639,14 @@ function AuditTab() {
   const [endDate, setEndDate] = useState(today());
   const [action, setAction] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['audit-trail', startDate, endDate, action, page],
+    queryKey: ['audit-trail', startDate, endDate, action, page, pageSize],
     queryFn: () =>
       api
         .get(
-          `/reports/audit?startDate=${startDate}&endDate=${endDate}&action=${action}&page=${page}&pageSize=30`,
+          `/reports/audit?startDate=${startDate}&endDate=${endDate}&action=${action}&page=${page}&pageSize=${pageSize}`,
         )
         .then((r) => r.data),
   });
@@ -734,28 +740,10 @@ function AuditTab() {
             </table>
           </div>
 
-          {/* Pagination */}
-          {data && data.total > 30 && (
-            <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
-              <span>
-                Showing {(page - 1) * 30 + 1}–{Math.min(page * 30, data.total)} of {data.total}
-              </span>
-              <div className="flex gap-2">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
-                  className="px-3 py-1 border rounded-lg disabled:opacity-40 hover:bg-gray-50"
-                >
-                  ← Prev
-                </button>
-                <button
-                  disabled={page * 30 >= data.total}
-                  onClick={() => setPage(page + 1)}
-                  className="px-3 py-1 border rounded-lg disabled:opacity-40 hover:bg-gray-50"
-                >
-                  Next →
-                </button>
-              </div>
+          {data && (
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm mt-4 overflow-hidden">
+              <Pagination page={page} pageSize={pageSize} total={data.total}
+                onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} />
             </div>
           )}
         </>
