@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+
+/** End of the given day (UTC). A bare date parses to midnight, which
+ *  excluded anything timestamped later that same day — e.g. a rate set
+ *  today never appeared in Rate History until tomorrow. */
+function endOfDay(date: string): Date {
+  return new Date(date + 'T23:59:59.999Z');
+}
 import { Prisma } from '@prisma/client';
 
 @Injectable()
@@ -108,7 +115,7 @@ export class ReportsService {
    */
   async getProfitReport(startDate: string, endDate: string) {
     const start = new Date(startDate);
-    const end = new Date(endDate);
+    const end = endOfDay(endDate);
 
     const currencies = await this.prisma.currency.findMany({
       where: { isActive: true },
@@ -174,7 +181,7 @@ export class ReportsService {
     currencyId?: string,
   ) {
     const start = new Date(startDate);
-    const end = new Date(endDate);
+    const end = endOfDay(endDate);
 
     // Build where clause — optionally filter to a specific currency
     const currencyFilter = currencyId
@@ -280,7 +287,7 @@ export class ReportsService {
    */
   async getRateHistory(currencyId: string, startDate: string, endDate: string) {
     const start = new Date(startDate);
-    const end = new Date(endDate);
+    const end = endOfDay(endDate);
 
     const rates = await this.prisma.exchangeRate.findMany({
       where: { currencyId, effectiveDate: { gte: start, lte: end } },
