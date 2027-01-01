@@ -56,8 +56,16 @@ export class CustomersController {
   @Get()
   @UseGuards(PermissionsGuard)
   @RequirePermission('customers')
-  findAll(@Query('limit') limit?: string) {
-    return this.svc.findAll(limit ? Number(limit) : 200);
+  findAll(
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.svc.findAll({
+      search,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    });
   }
 
   /** Get single customer with documents */

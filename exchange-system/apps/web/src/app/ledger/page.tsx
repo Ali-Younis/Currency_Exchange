@@ -2,6 +2,7 @@
 
 import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/PageHeader';
+import { Pagination } from '@/components/Pagination';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -41,7 +42,7 @@ export default function LedgerPage() {
 
   const { data, isLoading } = useQuery<PaginatedResult<TransactionDto>>({
     queryKey: ['transactions', date],
-    queryFn: () => api.get(`/transactions?date=${date}&pageSize=200`).then((r) => r.data),
+    queryFn: () => api.get(`/transactions?date=${date}&pageSize=1000`).then((r) => r.data),
   });
 
   const voidMutation = useMutation({
@@ -185,6 +186,9 @@ function LedgerTable({
   isAdmin: boolean;
   onVoid: (id: string) => void;
 }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const pageRows = transactions.slice((page - 1) * pageSize, page * pageSize);
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
@@ -207,7 +211,7 @@ function LedgerTable({
             </tr>
           </thead>
           <tbody>
-            {transactions.map((tx) => (
+            {pageRows.map((tx) => (
               <tr key={tx.id} className={`border-t border-gray-100 hover:bg-gray-50 ${tx.isVoided ? 'opacity-40 line-through' : ''}`}>
                 <td className="px-4 py-3 font-mono text-xs text-gray-600">{tx.receiptNumber}</td>
                 <td className="px-4 py-3 text-gray-900">{tx.customerName}</td>
@@ -251,6 +255,8 @@ function LedgerTable({
           </tbody>
         </table>
       </div>
+      <Pagination page={page} pageSize={pageSize} total={transactions.length}
+        onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} />
     </div>
   );
 }

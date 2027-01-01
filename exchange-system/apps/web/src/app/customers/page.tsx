@@ -2,6 +2,7 @@
 
 import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/PageHeader';
+import { Pagination } from '@/components/Pagination';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import api from '@/lib/api';
@@ -294,18 +295,21 @@ function CustomerRow({ customer }: { customer: CustomerSummary }) {
 
 export default function CustomersPage() {
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
-  const { data: customers, isLoading } = useQuery<CustomerSummary[]>({
-    queryKey: ['customers'],
-    queryFn: () => api.get('/customers?limit=500').then((r) => r.data),
+  const { data, isLoading } = useQuery<{
+    customers: CustomerSummary[];
+    total: number;
+    stats: { totalCustomers: number; totalTransactions: number; totalDocuments: number };
+  }>({
+    queryKey: ['customers', search, page, pageSize],
+    queryFn: () =>
+      api
+        .get('/customers', { params: { search: search || undefined, page, pageSize } })
+        .then((r) => r.data),
   });
-
-  const filtered = (customers ?? []).filter(
-    (c) =>
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.phone.includes(search) ||
-      (c.email ?? '').toLowerCase().includes(search.toLowerCase()),
-  );
+  const filtered = data?.customers ?? [];
 
   return (
     <AppShell permission="customers">
@@ -322,7 +326,7 @@ export default function CustomersPage() {
             type="text"
             placeholder="Search by name, phone, or email…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             className="w-full border border-gray-300 rounded-lg pl-9 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0a146e]"
           />
         </div>
@@ -330,18 +334,18 @@ export default function CustomersPage() {
         {/* Summary stats */}
         <div className="grid grid-cols-3 gap-4">
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="text-2xl font-bold text-[#0a146e]">{customers?.length ?? 0}</div>
+            <div className="text-2xl font-bold text-[#0a146e]">{data?.stats.totalCustomers ?? 0}</div>
             <div className="text-xs text-gray-500 mt-0.5">Total Customers</div>
           </div>
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
             <div className="text-2xl font-bold text-green-600">
-              {customers?.reduce((s, c) => s + c.totalTransactions, 0) ?? 0}
+              {data?.stats.totalTransactions ?? 0}
             </div>
             <div className="text-xs text-gray-500 mt-0.5">Total Transactions</div>
           </div>
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
             <div className="text-2xl font-bold text-blue-600">
-              {customers?.reduce((s, c) => s + c.totalDocuments, 0) ?? 0}
+              {data?.stats.totalDocuments ?? 0}
             </div>
             <div className="text-xs text-gray-500 mt-0.5">Documents Stored</div>
           </div>
@@ -379,6 +383,8 @@ export default function CustomersPage() {
                 )}
               </tbody>
             </table>
+            <Pagination page={page} pageSize={pageSize} total={data?.total ?? 0}
+              onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} />
           </div>
         )}
       </div>

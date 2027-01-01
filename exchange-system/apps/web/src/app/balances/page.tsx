@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import api from '@/lib/api';
 import { CurrencyLabel } from '@/components/CurrencyLabel';
+import { Pagination } from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
 import * as XLSX from 'xlsx';
 
@@ -288,37 +289,10 @@ export default function SafePage() {
         ) : (
           <p className="text-sm text-gray-400 text-center py-8">{t('logEmpty')}</p>
         )}
-        {logData && logData.total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-t border-gray-100 text-sm text-gray-600">
-            <span>
-              {(logPage - 1) * logPageSize + 1}–{Math.min(logPage * logPageSize, logData.total)} / {logData.total}
-            </span>
-            <div className="flex items-center gap-1">
-              <button disabled={logPage <= 1} onClick={() => setLogPage(logPage - 1)}
-                className="px-2.5 py-1 rounded-lg border border-gray-300 disabled:opacity-40 hover:bg-gray-50">‹</button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1)
-                .filter((n) => n === 1 || n === totalPages || Math.abs(n - logPage) <= 2)
-                .reduce<Array<number | '…'>>
-                  ((acc, n, i, arr) => (i > 0 && n - (arr[i - 1] as number) > 1 ? [...acc, '…', n] : [...acc, n]), [])
-                .map((n, i) =>
-                  n === '…' ? (
-                    <span key={`gap-${i}`} className="px-1 text-gray-400">…</span>
-                  ) : (
-                    <button key={n} onClick={() => setLogPage(n)}
-                      className={`px-2.5 py-1 rounded-lg border ${n === logPage ? 'bg-[#0a146e] text-white border-[#0a146e] font-semibold' : 'border-gray-300 hover:bg-gray-50'}`}>
-                      {n}
-                    </button>
-                  ),
-                )}
-              <button disabled={logPage >= totalPages} onClick={() => setLogPage(logPage + 1)}
-                className="px-2.5 py-1 rounded-lg border border-gray-300 disabled:opacity-40 hover:bg-gray-50">›</button>
-            </div>
-            <select value={logPageSize}
-              onChange={(e) => { setLogPageSize(Number(e.target.value)); setLogPage(1); }}
-              className="border border-gray-300 rounded-lg px-2 py-1 text-sm">
-              {[10, 15, 25, 50].map((n) => <option key={n} value={n}>{n} / page</option>)}
-            </select>
-          </div>
+        {logData && (
+          <Pagination page={logPage} pageSize={logPageSize} total={logData.total}
+            onPage={setLogPage}
+            onPageSize={(n) => { setLogPageSize(n); setLogPage(1); }} />
         )}
       </div>
     </AppShell>
