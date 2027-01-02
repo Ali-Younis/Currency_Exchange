@@ -1,5 +1,5 @@
 {
-  "exclude": ["node_modules", "prisma.config.ts", "prisma/seed.ts"],
+  "exclude": ["node_modules", "prisma.config.ts", "prisma/seed.ts", "prisma/world-currencies.ts"],
   "compilerOptions": {
     "module": "nodenext",
     "moduleResolution": "nodenext",
