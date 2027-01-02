@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
+import { WORLD_CURRENCIES } from './world-currencies';
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL ?? '',
@@ -34,6 +35,18 @@ async function main() {
     });
   }
   console.log(`✓ ${DEFAULT_CURRENCIES.length} currencies seeded`);
+
+  // ── All world currencies, inactive until manually activated ──
+  // update: {} — existing rows keep their name/symbol/order/active state,
+  // so deactivated currencies are never reactivated by a restart.
+  for (const [i, c] of WORLD_CURRENCIES.entries()) {
+    await prisma.currency.upsert({
+      where: { code: c.code },
+      update: {},
+      create: { ...c, isActive: false, sortOrder: 100 + i },
+    });
+  }
+  console.log(`✓ ${WORLD_CURRENCIES.length} world currencies present (new ones inactive)`);
 
   // ── Admin user ───────────────────────────────────────────────
   const adminExists = await prisma.user.findUnique({ where: { username: 'admin' } });

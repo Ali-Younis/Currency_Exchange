@@ -7,6 +7,7 @@ import { useState } from 'react';
 import api from '@/lib/api';
 import { CurrencyDto, CreateCurrencyDto } from '@exchange/shared';
 import { CurrencyLabel } from '@/components/CurrencyLabel';
+import { Pagination } from '@/components/Pagination';
 import * as XLSX from 'xlsx';
 
 function CurrencyModal({
@@ -69,6 +70,10 @@ function CurrencyModal({
 export default function CurrenciesPage() {
   const qc = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   const { data: currencies, isLoading } = useQuery<CurrencyDto[]>({
     queryKey: ['currencies-all'],
@@ -107,6 +112,17 @@ export default function CurrenciesPage() {
       api.patch(`/currencies/${id}/${active ? 'activate' : 'deactivate'}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['currencies-all'] }),
   });
+
+  const filteredList = orderedList.filter((c) => {
+    if (statusFilter === 'active' && !c.isActive) return false;
+    if (statusFilter === 'inactive' && c.isActive) return false;
+    const q = search.trim().toLowerCase();
+    return !q || c.code.toLowerCase().includes(q) || c.nameEn.toLowerCase().includes(q) || c.nameAr.includes(search.trim());
+  });
+  const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageList = filteredList.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const activeCount = orderedList.filter((c) => c.isActive).length;
 
   function exportToExcel() {
     const rows = orderedList.map((c) => ({
@@ -160,6 +176,18 @@ export default function CurrenciesPage() {
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+          <div className="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-gray-100">
+            <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Search code or name (EN / AR)…"
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-64 focus:outline-none focus:ring-2 focus:ring-[#0a146e]" />
+            <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setPage(1); }}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0a146e]">
+              <option value="all">All ({orderedList.length})</option>
+              <option value="active">Active ({activeCount})</option>
+              <option value="inactive">Inactive ({orderedList.length - activeCount})</option>
+            </select>
+            <span className="text-xs text-gray-500">Activate a currency to use it in The Safe, rates and transactions.</span>
+          </div>
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50 text-gray-500 text-xs uppercase border-b border-gray-200">
@@ -172,7 +200,7 @@ export default function CurrenciesPage() {
               </tr>
             </thead>
             <tbody>
-              {orderedList.map((c, index) => (
+              {pageList.map((c) => { const index = orderedList.findIndex((x) => x.id === c.id); return (
                 <tr key={c.id} className="border-t border-gray-100 hover:bg-gray-50">
                   <td className="px-5 py-3"><CurrencyLabel code={c.code} nameEn={c.nameEn} countryCode={c.countryCode} flagSize="lg" /></td>
                   <td className="px-5 py-3 font-arabic">{c.nameAr}</td>
@@ -215,9 +243,14 @@ export default function CurrenciesPage() {
                     </button>
                   </td>
                 </tr>
-              ))}
+              ); })}
             </tbody>
           </table>
+          {filteredList.length === 0 && <p className="px-5 py-8 text-center text-sm text-gray-500">No currencies match.</p>}
+          <div className="px-5 py-3 border-t border-gray-100">
+            <Pagination page={safePage} total={filteredList.length} pageSize={pageSize}
+              onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} />
+          </div>
         </div>
       )}
     </AppShell>
